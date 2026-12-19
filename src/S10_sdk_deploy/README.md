@@ -21,6 +21,20 @@ graph LR
 
 Use Ubuntu 22.04 with ROS 2 Humble.
 
+Keep `drdds`, `s10_sdk_components`, and `S10_sdk_deploy` together as siblings
+under `src/`. Build from the workspace root with `--packages-up-to` to include
+all three packages. The components package uses the installed ROSIDL adapter
+and C++ generator to compile the SDK alongside the full interface package.
+It installs a static library and keeps the intermediate headers private.
+For standalone ROSIDL generation, use the default `drdds` build without a
+platform flag. To keep the normal generation path for an S10 build, append
+`-DDRDDS_PARALLEL_GENERATION=OFF` to its CMake arguments.
+
+The policy's four joint gain pairs are in [s10_gains.cpp](run_policy/s10_gains.cpp).
+After editing just these values, reuse the same build directory and rerun
+the original build command. The updated executable keeps the same location.
+Verify the values in simulation before arranging any hardware evaluation.
+
 ### 2.2. Clone the Repository and Install Dependencies
 
 ```bash
@@ -95,11 +109,12 @@ Contact technical support to obtain the authorization code before enabling SDK m
 
 # scp to transfer files to S10 (open a terminal on your local computer)
 ssh user@10.21.33.103 'mkdir -p ~/S10_sdk_deploy/src'
-scp -r ~/sdk_deploy/src/drdds ~/sdk_deploy/src/S10_sdk_deploy user@10.21.33.103:~/S10_sdk_deploy/src
+scp -r ~/sdk_deploy/src/drdds ~/sdk_deploy/src/s10_sdk_components ~/sdk_deploy/src/S10_sdk_deploy user@10.21.33.103:~/S10_sdk_deploy/src
 
 # ssh connect for remote development
 ssh user@10.21.33.103
 cd S10_sdk_deploy
+# Source the ROS 2 installation on this host. For Foxy, use the line below.
 source /opt/ros/foxy/setup.bash
 colcon build --packages-up-to s10_sdk_deploy --cmake-args -DBUILD_PLATFORM=arm
 ```

@@ -131,6 +131,10 @@ public:
     }
 
     void Stop(){
+        // Shutdown can end the run loop without a final state transition.
+        if (current_controller_) {
+            current_controller_->OnExit();
+        }
         sc_ptr_->Stop();
         uc_ptr_->Stop();
         ri_ptr_->Stop();

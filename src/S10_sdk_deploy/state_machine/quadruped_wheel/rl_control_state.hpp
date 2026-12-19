@@ -24,13 +24,13 @@ namespace qw {
         std::atomic<int> rbs_write_index_{0};
         int getrbsReadIndex() const { return 1 - rbs_write_index_.load(std::memory_order_acquire); }
 
-        int state_run_cnt_;
+        std::atomic<int> state_run_cnt_{-1};
 
         std::shared_ptr<PolicyRunnerBase> policy_ptr_;
         std::shared_ptr<S10PolicyRunner> s10_policy_;
 
         std::thread run_policy_thread_;
-        bool start_flag_ = true;
+        std::atomic<bool> start_flag_{false};
 
         float policy_cost_time_ = 1;
 
@@ -60,7 +60,8 @@ namespace qw {
         void PolicyRunner() {
             int run_cnt_record = -1;
             while (start_flag_) {
-                if (state_run_cnt_ % policy_ptr_->decimation_ == 0 && state_run_cnt_ != run_cnt_record) {
+                const int current = state_run_cnt_.load();
+                if (current % policy_ptr_->decimation_ == 0 && current != run_cnt_record) {
                     timespec start_timestamp, end_timestamp;
                     clock_gettime(CLOCK_MONOTONIC, &start_timestamp);
                     auto ra = policy_ptr_->getRobotAction(rbs_[getrbsReadIndex()], *(uc_ptr_->GetUserCommand()));
@@ -100,15 +101,17 @@ namespace qw {
 
         virtual void OnEnter() {
             state_run_cnt_ = -1;
-            start_flag_ = true;
-            run_policy_thread_ = std::thread(std::bind(&RLControlState::PolicyRunner, this));
             policy_ptr_->OnEnter();
+            start_flag_ = true;
+            run_policy_thread_ = std::thread(&RLControlState::PolicyRunner, this);
             StateBase::msfb_.UpdateCurrentState(RobotMotionState::RLControlMode);
         };
 
         virtual void OnExit() {
             start_flag_ = false;
-            run_policy_thread_.join();
+            if (run_policy_thread_.joinable()) {
+                run_policy_thread_.join();
+            }
             state_run_cnt_ = -1;
         }
 

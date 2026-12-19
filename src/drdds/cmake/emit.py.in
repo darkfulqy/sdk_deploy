@@ -1,0 +1,110 @@
+"""Run a ROSIDL generator with build-local parsing reuse.
+
+Each backend still renders the installed ROS templates and writes its own
+outputs. The intermediates live under the package build directory. Nothing
+is looked up in a previous build tree or installed into the ROS environment.
+"""
+
+import hashlib
+import json
+import os
+import runpy
+import sys
+from copy import deepcopy
+from functools import lru_cache
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+
+import em
+import lark
+from lark import Token, Tree
+from rosidl_parser import parser
+
+
+def reuse_template_tokens():
+    """Keep parsing separate from rendering. Each render gets its own tokens."""
+    # Humble and Jazzy ship this scanner. Do not assume the same internals
+    # on other EmPy releases. Nested scans still use the stock implementation.
+    if getattr(em, "__version__", None) != "3.3.4":
+        return
+    scanner = em.Scanner
+
+    @lru_cache(maxsize=1024)
+    def read_first(prefix, text):
+        source = scanner(prefix, text)
+        token = source.one()
+        return source.buffer, token
+
+    class ReusableScanner(scanner):
+        def one(self):
+            if self.pointer or self.lock or not self.buffer:
+                return super().one()
+            self.buffer, token = read_first(self.prefix, self.buffer)
+            return deepcopy(token)
+
+    em.Scanner = ReusableScanner
+
+
+def encode(node):
+    if isinstance(node, Tree):
+        return ["tree", encode(node.data), [encode(child) for child in node.children]]
+    if isinstance(node, Token):
+        return [
+            "token", node.type, node.value, node.start_pos, node.line,
+            node.column, node.end_line, node.end_column, node.end_pos,
+        ]
+    return ["value", node]
+
+
+def decode(item):
+    kind = item[0]
+    if kind == "tree":
+        return Tree(decode(item[1]), [decode(c) for c in item[2]])
+    if kind == "token":
+        return Token(*item[1:])
+    if kind == "value":
+        return item[1]
+    raise ValueError(f"Unknown IDL node {kind!r}")
+
+
+def share_syntax():
+    """Parse each distinct IDL input once, then rebuild fresh trees from JSON."""
+    if not hasattr(parser, "get_ast_from_idl_string") or not hasattr(parser, "grammar"):
+        return
+    parse = parser.get_ast_from_idl_string
+    here = Path(__file__).parent
+    signature = hashlib.sha256(parser.grammar.encode())
+    signature.update(Path(parser.__file__).read_bytes())
+    signature.update(lark.__version__.encode())
+    signature.update(sys.version.encode())
+    directory = here / "drdds_ast" / ("v1-" + signature.hexdigest())
+    directory.mkdir(parents=True, exist_ok=True)
+
+    def syntax(text):
+        key = hashlib.sha256(text.encode()).hexdigest()
+        path = directory / (key + ".json")
+        try:
+            digest, payload = path.read_bytes().split(b"\n", 1)
+            if hashlib.sha256(payload).hexdigest().encode() == digest:
+                return decode(json.loads(payload))
+        except (FileNotFoundError, ValueError, IndexError, KeyError, TypeError):
+            pass
+
+        tree = parse(text)
+        payload = json.dumps(encode(tree), separators=(",", ":")).encode()
+        # Concurrent backends may have parsed this IDL at the same time.
+        # Readers must never observe a partial tree.
+        with NamedTemporaryFile(dir=directory, delete=False) as f:
+            f.write(hashlib.sha256(payload).hexdigest().encode() + b"\n")
+            f.write(payload)
+        os.replace(f.name, path)
+        return tree
+
+    parser.get_ast_from_idl_string = syntax
+
+
+if __name__ == "__main__":
+    reuse_template_tokens()
+    share_syntax()
+    sys.argv[0] = r"@drdds_generator@"
+    runpy.run_path(sys.argv[0], run_name="__main__")

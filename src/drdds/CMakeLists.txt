@@ -25,11 +25,25 @@ find_package(geometry_msgs REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(sensor_msgs REQUIRED)
 
-file(GLOB_RECURSE MSG_FILES RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}/msg" "msg/*.msg")
+file(GLOB_RECURSE MSG_FILES CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}/msg" "msg/*.msg")
 list(TRANSFORM MSG_FILES PREPEND "msg/")
 
-file(GLOB_RECURSE SRV_FILES RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}/srv" "srv/*.srv")
+file(GLOB_RECURSE SRV_FILES CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}/srv" "srv/*.srv")
 list(TRANSFORM SRV_FILES PREPEND "srv/")
+
+# Keep standalone and non-S10 builds on the ordinary ROSIDL path unless
+# explicitly requested. The same sources and installed backends are built.
+set(drdds_default OFF)
+if(BUILD_PLATFORM AND CMAKE_GENERATOR STREQUAL "Unix Makefiles"
+    AND "$ENV{ROS_DISTRO}" MATCHES "^(humble|jazzy)$")
+  set(drdds_default ON)
+endif()
+option(DRDDS_PARALLEL_GENERATION "Overlap ROSIDL backends and group generated sources" ${drdds_default})
+
+if(DRDDS_PARALLEL_GENERATION)
+  include(cmake/ParallelInterfaces.cmake)
+  drdds_setup()
+endif()
 
 rosidl_generate_interfaces(${PROJECT_NAME}
   ${MSG_FILES}
@@ -37,6 +51,9 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   DEPENDENCIES geometry_msgs std_msgs sensor_msgs
 )
 
+if(DRDDS_PARALLEL_GENERATION)
+  drdds_finish()
+endif()
+
 ament_export_dependencies(rosidl_default_runtime)
 ament_package()
-

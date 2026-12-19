@@ -95,8 +95,6 @@ public:
 
 
 class StateMachineBase {
-private:
-    /* data */
 public:
     StateMachineBase(const RobotType &robot_type) : robot_type_(robot_type) {
 
@@ -108,7 +106,7 @@ public:
 
     virtual void Run() {
         run_thread_ = std::thread(&StateMachineBase::RunThread, this);
-        rclcpp::spin(ri_ptr_->get_node());
+        s10::spin(ri_ptr_->get_node());
 
         if (run_thread_.joinable()) 
             run_thread_.join();
@@ -118,7 +116,7 @@ public:
         set_timer.time_init(5);
         startTime = set_timer.get_start_time();
 
-        while (rclcpp::ok()) {
+        while (s10::ok()) {
             if (set_timer.time_interrupt()) {
                 ri_ptr_->RefreshRobotData();
 

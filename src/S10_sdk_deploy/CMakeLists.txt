@@ -1,6 +1,12 @@
-cmake_minimum_required(VERSION 3.10)
+cmake_minimum_required(VERSION 3.16)
 
-project(s10_sdk_deploy)
+set(BUILD_PLATFORM "x86" CACHE STRING "Target platform (x86 or arm)")
+
+if(BUILD_PLATFORM STREQUAL "arm" AND NOT DEFINED CMAKE_CXX_COMPILER AND NOT DEFINED CMAKE_TOOLCHAIN_FILE)
+  set(CMAKE_CXX_COMPILER "aarch64-linux-gnu-g++")
+endif()
+
+project(s10_sdk_deploy LANGUAGES CXX)
 
 # 设置C++标准
 set(CMAKE_CXX_STANDARD 17)
@@ -14,86 +20,28 @@ endif()
 add_definitions(-w)
 add_compile_options(-fPIC)
 
-# 配置选项
-set(BUILD_PLATFORM "x86" CACHE STRING "Target platform (x86 or arm)")
-
-if(BUILD_PLATFORM STREQUAL "arm")
-  set(CMAKE_C_COMPILER "aarch64-linux-gnu-gcc")
-  set(CMAKE_CXX_COMPILER "aarch64-linux-gnu-g++") 
-endif()
-
 # 查找依赖包
 find_package(ament_cmake REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(drdds REQUIRED)
 
-set(THIRD_PARTY ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
+find_package(s10_sdk_components REQUIRED)
 
-include_directories(
-  include/types
-  include/utils
-  interface/robot
-  interface/user_command
-  interface/network
-  state_machine
-  run_policy
-  ${THIRD_PARTY}/eigen/
-  ${THIRD_PARTY}/gamepad/include
-  ${THIRD_PARTY}/onnxruntime/${BUILD_PLATFORM}/include
-)
-
-# 子目录
-add_subdirectory(interface)
-
-# 运行时路径设置
-set(CMAKE_EXE_LINKER_FLAGS "-Wl,--disable-new-dtags")
-set(CMAKE_BUILD_WITH_INSTALL_RPATH TRUE)
-set(CMAKE_INSTALL_RPATH_USE_LINK_PATH TRUE)
-
-
-set(CMAKE_INSTALL_RPATH 
-  ${THIRD_PARTY}/onnxruntime/${BUILD_PLATFORM}/lib/
-  ../lib/onnxruntime/
-)
-
-file(GLOB_RECURSE STATE_MACHINE_SRC "state_machine/*.c*")
-
-add_executable(rl_deploy main.cpp ${STATE_MACHINE_SRC})
-
+set(onnx_lib "${CMAKE_CURRENT_SOURCE_DIR}/third_party/onnxruntime/${BUILD_PLATFORM}/lib")
 add_library(onnxruntime SHARED IMPORTED)
-set_target_properties(onnxruntime PROPERTIES IMPORTED_LOCATION "${THIRD_PARTY}/onnxruntime//${BUILD_PLATFORM}/lib/libonnxruntime.so")
+set_target_properties(onnxruntime PROPERTIES IMPORTED_LOCATION "${onnx_lib}/libonnxruntime.so")
 
-ament_target_dependencies(rl_deploy
-  rclcpp
-  std_msgs
-  drdds
-)
-if(BUILD_PLATFORM STREQUAL "arm")
-  target_link_libraries(rl_deploy
-    interface
-    onnxruntime
-    -lpthread
-    -lm
-    -lrt
-    -ldl
-    -lstdc++
-  )
-else()
-  target_link_libraries(rl_deploy
-    interface
-    onnxruntime
-    -lpthread
-    -lm
-    -lrt
-    -ldl
-    -lstdc++
-  )
-endif()
+# Changes to the policy gain table only recompile this small unit and relink.
+add_executable(rl_deploy run_policy/s10_gains.cpp)
+set_target_properties(rl_deploy PROPERTIES
+  BUILD_WITH_INSTALL_RPATH TRUE
+  INSTALL_RPATH_USE_LINK_PATH TRUE
+  INSTALL_RPATH "${onnx_lib}/;../lib/onnxruntime/")
+target_link_options(rl_deploy PRIVATE -Wl,--disable-new-dtags)
+target_link_libraries(rl_deploy ${s10_sdk_components_LIBRARIES})
+ament_target_dependencies(rl_deploy rclcpp std_msgs drdds)
+target_link_libraries(rl_deploy onnxruntime -lpthread -lm -lrt -ldl -lstdc++)
 
-
-install(TARGETS rl_deploy
-  DESTINATION lib/${PROJECT_NAME}
-)
-
+install(TARGETS rl_deploy DESTINATION lib/${PROJECT_NAME})
 ament_package()

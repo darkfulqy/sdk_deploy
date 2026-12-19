@@ -1,0 +1,23 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>s10_sdk_components</name>
+  <version>1.4.1</version>
+  <description>S10 policy, input and control components</description>
+  <maintainer email="200246914+darkfulqy@users.noreply.github.com">darkfulqy</maintainer>
+  <license>BSD 3-Clause</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <depend>rclcpp</depend>
+  <depend>std_msgs</depend>
+  <build_depend>rosidl_cli</build_depend>
+  <build_depend>rosidl_generator_cpp</build_depend>
+  <build_depend>builtin_interfaces</build_depend>
+
+  <test_depend>ament_lint_auto</test_depend>
+  <test_depend>ament_lint_common</test_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

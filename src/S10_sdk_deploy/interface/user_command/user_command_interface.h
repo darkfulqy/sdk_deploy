@@ -10,9 +10,11 @@
  */
 #pragma once
 
-#include "common_types.h"
+#include "command_types.h"
 #include "custom_types.h"
-#include "motion_state_feedback.hpp"
+#include <cstring>
+
+class MotionStateFeedback;
 
 using namespace types;
 
@@ -54,6 +56,8 @@ public:
     virtual void SetMotionStateFeedback(MotionStateFeedback* msfb){
         msfb_ = msfb;
     }
+
+    uint8_t CurrentMotionState() const;
 
     MotionStateFeedback *msfb_;
     RobotName robot_name_;

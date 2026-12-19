@@ -10,9 +10,12 @@
  */
 
 #pragma once
+#include "s10_topics.h"
+#include <rclcpp/time.hpp>
 
 
 #include "common_types.h"
+#include "basic_function.hpp"
 #include "robot_interface.h"
 #include "dds_types.h"
 
@@ -29,7 +32,7 @@ struct JointConfig {
 };
 
 
-class DdsInterface : public RobotInterface{
+class DdsInterface : public interface::RobotInterface{
 protected:
     double ri_ts_, imu_ts_;
     Vec3f omega_body_, rpy_, acc_;
@@ -49,10 +52,10 @@ protected:
     double time_stamp_;
     float remain_bat;
 
-    rclcpp::Publisher<drdds::msg::JointsDataCmd>::SharedPtr joint_cmd_pub_;
-    rclcpp::Subscription<drdds::msg::JointsData>::SharedPtr joint_data_sub_;
-    rclcpp::Subscription<drdds::msg::ImuData>::SharedPtr imu_data_sub_;
-    rclcpp::Subscription<drdds::msg::BatteryData>::SharedPtr health_data_sub_;
+    std::shared_ptr<s10::Publisher<drdds::msg::JointsDataCmd>> joint_cmd_pub_;
+    s10::Subscription joint_data_sub_;
+    s10::Subscription imu_data_sub_;
+    s10::Subscription health_data_sub_;
 
 
     bool IsDataUpdatedFinished() {
@@ -73,7 +76,7 @@ protected:
         while (!IsDataUpdatedFinished()) {
             ++cnt;
             this->RefreshRobotData();
-            rclcpp::spin_some(this->get_node());
+            s10::spin_some(this->get_node());
             current_joint_pos = this->GetJointPosition();
 
             for (int i = 0; i < dof_num_; ++i) {
@@ -122,14 +125,15 @@ public:
 
         driver_status_.resize(dof_num_);
         joint_data_id_.resize(dof_num_);
-        battery_data_.resize(BATTERY_DATA_SIZE);
+        battery_data_.resize(interface::BATTERY_DATA_SIZE);
 
-        joint_cmd_pub_ = node_->create_publisher<drdds::msg::JointsDataCmd>("/JOINTS_CMD", 10);
-        joint_data_sub_ = node_->create_subscription<drdds::msg::JointsData>("/JOINTS_DATA", 10,
+        joint_cmd_pub_ = std::make_shared<s10::Publisher<drdds::msg::JointsDataCmd>>(
+            node_, "/JOINTS_CMD", 10);
+        joint_data_sub_ = s10::subscribe<drdds::msg::JointsData>(node_, "/JOINTS_DATA", 10,
                                     std::bind(&DdsInterface::Handler, this,std::placeholders::_1));
-        imu_data_sub_ = node_->create_subscription<drdds::msg::ImuData>("/IMU_DATA", 10,
+        imu_data_sub_ = s10::subscribe<drdds::msg::ImuData>(node_, "/IMU_DATA", 10,
                                     std::bind(&DdsInterface::HandlerIMU, this, std::placeholders::_1));
-        health_data_sub_ = node_->create_subscription<drdds::msg::BatteryData>("/BATTERY_DATA", 10,
+        health_data_sub_ = s10::subscribe<drdds::msg::BatteryData>(node_, "/BATTERY_DATA", 10,
                                     std::bind(&DdsInterface::HandlerHealth, this, std::placeholders::_1));
         
         sleep(1);

@@ -1,3 +1,4 @@
+#include "s10_runtime.h"
 #include "quadruped_wheel/qw_state_machine.hpp"
 
 #ifdef USE_SIMULATION
@@ -13,7 +14,7 @@ MotionStateFeedback StateBase::msfb_ = MotionStateFeedback();
 
 int main(){
     std::cout << "State Machine Start Running" << std::endl;
-    rclcpp::init(0, 0);
+    s10::init();
     //KeyBoard control
     std::shared_ptr<StateMachineBase> fsm = std::make_shared<qw::QwStateMachine>(RobotName::S10, RemoteCommandType::kKeyBoard);
     //Gamepad control (UDP)
@@ -25,6 +26,6 @@ int main(){
     fsm->Run();
     fsm->Stop();
 
-    rclcpp::shutdown();
+    s10::shutdown();
     return 0;
 }

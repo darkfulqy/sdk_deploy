@@ -12,15 +12,13 @@
 
 #include "common_types.h"
 #include <atomic>
-#include "rclcpp/rclcpp.hpp"
+#include "s10_runtime.h"
 using namespace types;
 
 namespace interface{
 const int BATTERY_DATA_SIZE=8;
 
 class RobotInterface{
-private:
-    /* data */
 public:
     /**
      * @brief Construct a new Robot Interface object
@@ -30,7 +28,7 @@ public:
     RobotInterface(const std::string& robot_name, int dof_num):robot_name_(robot_name), dof_num_(dof_num){
         start_flag_ = true;
         joint_cmd_ = Eigen::Matrix<float, Eigen::Dynamic, 5>::Zero(dof_num_, 5);
-        node_ = std::make_shared<rclcpp::Node>("rl_deploy");
+        node_ = s10::create_node();
 
     }
     virtual ~RobotInterface(){};
@@ -39,9 +37,9 @@ public:
     const int dof_num_;
     Eigen::Matrix<float, Eigen::Dynamic, 5> joint_cmd_;
     std::atomic<bool> start_flag_;
-    rclcpp::Node::SharedPtr node_;
+    std::shared_ptr<rclcpp::Node> node_;
 
-    rclcpp::Node::SharedPtr get_node() {
+    std::shared_ptr<rclcpp::Node> get_node() {
         return node_;
     }
     /**

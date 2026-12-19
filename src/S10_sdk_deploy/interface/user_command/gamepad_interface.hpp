@@ -28,15 +28,15 @@
 #include <unordered_map>
 #include <vector>
 
-#include "common_types.h"
+#include "command_types.h"
 #include "custom_types.h"
 #include "heartbeat.hpp"
-#include "json.hpp"
+#include "gamepad_json.h"
 #include "user_command_interface.h"
 
 using json = nlohmann::json;
 
-class GamepadInterface : public UserCommandInterface {
+class GamepadInterface : public interface::UserCommandInterface {
 public:
     GamepadInterface(RobotName robot_name) : UserCommandInterface(robot_name) {
         mHeartbeat_ = std::make_unique<Heartbeat>();
@@ -277,7 +277,7 @@ private:
         if (!buf || len == 0) return false;
 
         try {
-            document = json::parse(buf, buf + len);
+            document = s10::parse_message(buf, len);
 
             if (!document.is_object() || !document.contains("PatrolDevice"))
                 throw std::runtime_error("No PatrolDevice");
@@ -331,7 +331,7 @@ private:
             document["PatrolDevice"]["Items"]["ErrorMessage"] = errorMsg;
         }
 
-        res = document.dump();
+        res = s10::encode_message(document);
         return res;
     }
 
@@ -415,21 +415,21 @@ private:
                         KeyCode code = keyMap[keyStr];
                         switch (code) {
                             case KeyCode::L1:
-                                if (msfb_->GetCurrentState() == RobotMotionState::WaitingForStand 
-                                    || msfb_->GetCurrentState() == RobotMotionState::LieDown) {
+                                if (CurrentMotionState() == RobotMotionState::WaitingForStand
+                                    || CurrentMotionState() == RobotMotionState::LieDown) {
                                     usr_cmd_->target_mode = uint8_t(RobotMotionState::StandingUp);
                                     std::cout << "[MODE] Standing Up\n";
                                 }
                                 break;
                             case KeyCode::L2:
-                                if (msfb_->GetCurrentState() == RobotMotionState::StandingUp) {
+                                if (CurrentMotionState() == RobotMotionState::StandingUp) {
                                     usr_cmd_->target_mode = uint8_t(RobotMotionState::RLControlMode);
                                     std::cout << "[MODE] RL Control\n";
                                 }
                                 break;
                             case KeyCode::R1:
-                                if (msfb_->GetCurrentState() == RobotMotionState::StandingUp
-                                    || msfb_->GetCurrentState() == RobotMotionState::RLControlMode) {
+                                if (CurrentMotionState() == RobotMotionState::StandingUp
+                                    || CurrentMotionState() == RobotMotionState::RLControlMode) {
                                     usr_cmd_->target_mode = uint8_t(RobotMotionState::LieDown);
                                     std::cout << "[MODE] Lie Down\n";
                                 }

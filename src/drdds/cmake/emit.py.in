@@ -29,18 +29,39 @@ def reuse_template_tokens():
         return
     scanner = em.Scanner
 
+    def make_factory(token):
+        # In EmPy 3.3.4 the scalar fields are immutable. Only control
+        # tokens own a list of children. Recreate that list and each
+        # child on every use. Fall back to deepcopy for unknown fields.
+        kind = type(token)
+        attrs = vars(token).copy()
+        children = attrs.pop("subtokens") if kind is em.ControlToken else None
+        if any(type(v) not in (str, int, bool, type(None)) for v in attrs.values()):
+            return lambda: deepcopy(token)
+        if children is not None:
+            children = tuple(make_factory(t) for t in children)
+
+        def fresh():
+            obj = object.__new__(kind)
+            obj.__dict__ = attrs.copy()
+            if children is not None:
+                obj.subtokens = [create() for create in children]
+            return obj
+
+        return fresh
+
     @lru_cache(maxsize=1024)
     def read_first(prefix, text):
         source = scanner(prefix, text)
         token = source.one()
-        return source.buffer, token
+        return source.buffer, make_factory(token)
 
     class ReusableScanner(scanner):
         def one(self):
             if self.pointer or self.lock or not self.buffer:
                 return super().one()
-            self.buffer, token = read_first(self.prefix, self.buffer)
-            return deepcopy(token)
+            self.buffer, create = read_first(self.prefix, self.buffer)
+            return create()
 
     em.Scanner = ReusableScanner
 
@@ -50,7 +71,8 @@ def encode(node):
         return ["tree", encode(node.data), [encode(child) for child in node.children]]
     if isinstance(node, Token):
         return [
-            "token", node.type, node.value, node.start_pos, node.line,
+            "token", node.type, node.value,
+            node.start_pos if hasattr(node, "start_pos") else node.pos_in_stream, node.line,
             node.column, node.end_line, node.end_column, node.end_pos,
         ]
     return ["value", node]

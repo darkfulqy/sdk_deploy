@@ -21,10 +21,6 @@ find_package(std_msgs REQUIRED)
 find_package(builtin_interfaces REQUIRED)
 
 find_package(rosidl_generator_cpp REQUIRED)
-find_program(rosidl_cli rosidl)
-if(NOT rosidl_cli)
-  message(FATAL_ERROR "Install rosidl_cli and source the ROS setup script before building.")
-endif()
 
 get_filename_component(sdk "${CMAKE_CURRENT_SOURCE_DIR}/../S10_sdk_deploy" ABSOLUTE)
 get_filename_component(schema "${CMAKE_CURRENT_SOURCE_DIR}/../drdds" ABSOLUTE)
@@ -59,8 +55,7 @@ while(pending)
 endwhile()
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${inputs})
 
-# Humble's rosidl command omits this header. Use the same installed
-# template as the canonical drdds build. Do not install private headers.
+# Use the same visibility template as drdds. Do not install private headers.
 function(s10_visibility_header)
   set(PROJECT_NAME drdds)
   set(PROJECT_NAME_UPPER DRDDS)
@@ -70,13 +65,20 @@ endfunction()
 s10_visibility_header()
 file(GLOB templates "${rosidl_generator_cpp_DIR}/../resource/*.em")
 get_filename_component(ros_share "${builtin_interfaces_DIR}/../.." ABSOLUTE)
+# Respect ROS installations that still use the pre-Python3 CMake variable.
+if(PYTHON_EXECUTABLE AND NOT Python3_EXECUTABLE)
+  set(Python3_EXECUTABLE "${PYTHON_EXECUTABLE}")
+endif()
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+set(driver "${CMAKE_CURRENT_SOURCE_DIR}/cmake/generate_headers.py")
 add_custom_command(
   OUTPUT "${headers}/.stamp" ${generated}
-  COMMAND "${CMAKE_COMMAND}" -E make_directory "${headers}"
-  COMMAND "${rosidl_cli}" generate -I "${ros_share}" -t cpp -o "${headers}" drdds ${messages}
+  COMMAND Python3::Interpreter "${driver}" "${schema}" "${rosidl_generator_cpp_TEMPLATE_DIR}"
+    "${headers}" ${messages}
   COMMAND "${CMAKE_COMMAND}" -E touch "${headers}/.stamp"
-  DEPENDS ${inputs} ${templates} "${rosidl_cli}" "${ros_share}/builtin_interfaces/msg/Time.idl"
-  WORKING_DIRECTORY "${schema}"
+  DEPENDS ${inputs} ${templates} "${driver}" ${rosidl_generator_cpp_GENERATOR_FILES}
+    "${ros_share}/builtin_interfaces/msg/Time.idl"
+  WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}"
   VERBATIM)
 add_custom_target(s10_headers DEPENDS "${headers}/.stamp" ${generated})
 

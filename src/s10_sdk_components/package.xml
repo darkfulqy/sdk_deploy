@@ -10,7 +10,7 @@
 
   <depend>rclcpp</depend>
   <depend>std_msgs</depend>
-  <build_depend>rosidl_cli</build_depend>
+  <build_depend>rosidl_adapter</build_depend>
   <build_depend>rosidl_generator_cpp</build_depend>
   <build_depend>builtin_interfaces</build_depend>
 

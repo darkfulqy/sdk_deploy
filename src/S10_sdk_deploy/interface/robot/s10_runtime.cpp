@@ -19,6 +19,7 @@ void spin_some(const Node& node) {
     rclcpp::spin_some(node);
 }
 
+#ifndef S10_TYPED_TOPICS
 PublisherHandle advertise(const Node& node, const char* topic, const char* type, size_t depth) {
     return node->create_generic_publisher(topic, type, rclcpp::QoS(depth));
 }
@@ -42,4 +43,5 @@ void publish_wire(const PublisherHandle& publisher, const rclcpp::SerializedMess
         }
     }
 }
+#endif
 }  // namespace s10

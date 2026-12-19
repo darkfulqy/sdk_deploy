@@ -1,12 +1,41 @@
 #pragma once
 
 #include "s10_runtime.h"
+#include <functional>
+#include <utility>
+
+// Foxy predates the generic topic API. Check the selected rclcpp headers
+// so every translation unit uses the same transport on a given host.
+#if !__has_include(<rclcpp/generic_publisher.hpp>) || !__has_include(<rclcpp/generic_subscription.hpp>)
+#define S10_TYPED_TOPICS
+#include <rclcpp/node.hpp>
+
+namespace s10 {
+using Subscription = std::shared_ptr<rclcpp::SubscriptionBase>;
+
+template <typename Message>
+Subscription subscribe(
+    const Node& node, const char* topic, size_t depth,
+    std::function<void(std::shared_ptr<Message>)> callback) {
+    return node->create_subscription<Message>(topic, depth, std::move(callback));
+}
+
+template <typename Message>
+class Publisher {
+public:
+    Publisher(const Node& node, const char* topic, size_t depth)
+        : handle_(node->create_publisher<Message>(topic, depth)) {}
+
+    void publish(const Message& message) { handle_->publish(message); }
+
+private:
+    std::shared_ptr<rclcpp::Publisher<Message>> handle_;
+};
+}  // namespace s10
+#else
 #include <rclcpp/serialization.hpp>
 #include <rosidl_runtime_cpp/traits.hpp>
 #include <rclcpp/serialized_message.hpp>
-#include <functional>
-#include <memory>
-#include <utility>
 
 namespace rclcpp {
 class GenericSubscription;
@@ -56,3 +85,4 @@ private:
     PublisherHandle handle_;
 };
 }  // namespace s10
+#endif

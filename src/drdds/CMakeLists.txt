@@ -35,7 +35,7 @@ list(TRANSFORM SRV_FILES PREPEND "srv/")
 # explicitly requested. The same sources and installed backends are built.
 set(drdds_default OFF)
 if(BUILD_PLATFORM AND CMAKE_GENERATOR STREQUAL "Unix Makefiles"
-    AND "$ENV{ROS_DISTRO}" MATCHES "^(humble|jazzy)$")
+    AND "$ENV{ROS_DISTRO}" MATCHES "^(foxy|humble|jazzy)$")
   set(drdds_default ON)
 endif()
 option(DRDDS_PARALLEL_GENERATION "Overlap ROSIDL backends and group generated sources" ${drdds_default})

@@ -23,6 +23,7 @@
 #include <memory>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "command_types.h"
@@ -39,12 +40,13 @@ class GamepadInterface;
 
 class UdpServer {
 public:
-    UdpServer(GamepadInterface* gp) : mGamepadInterface_(gp) {
+    explicit UdpServer(std::shared_ptr<GamepadInterface> gp) : mGamepadInterface_(std::move(gp)) {
         mThreadPool_ = std::make_unique<ThreadPool>(10);
         mPktFrame_ = std::make_unique<MultiPktFrame>();
 
         if (!Init()) {
             std::cerr << "[UdpServer] Init Failed!" << std::endl;
+            return;
         }
 
         mIsRunning_ = true;
@@ -59,6 +61,8 @@ public:
             mServerThread_.join();
         }
 
+        // Queued handlers still use the command interface and socket.
+        mThreadPool_.reset();
         if (mFd >= 0) {
             std::cout << "Closing UDP socket..." << std::endl;
             close(mFd);
@@ -84,6 +88,7 @@ private:
         if (setsockopt(mFd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout)) < 0) {
             perror("Set timeout failed");
             close(mFd);
+            mFd = -1;
             return false;
         }
 
@@ -98,6 +103,7 @@ private:
         if (bind(mFd, (struct sockaddr*)&serverAddr, sizeof(serverAddr)) < 0) {
             perror("Bind failed");
             close(mFd);
+            mFd = -1;
             return false;
         }
 
@@ -223,5 +229,5 @@ private:
 
     std::unique_ptr<ThreadPool> mThreadPool_;
     std::unique_ptr<MultiPktFrame> mPktFrame_;
-    std::unique_ptr<GamepadInterface> mGamepadInterface_;
+    std::shared_ptr<GamepadInterface> mGamepadInterface_;
 };

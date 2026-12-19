@@ -38,31 +38,8 @@ using json = nlohmann::json;
 
 class GamepadInterface : public interface::UserCommandInterface {
 public:
-    GamepadInterface(RobotName robot_name) : UserCommandInterface(robot_name) {
-        mHeartbeat_ = std::make_unique<Heartbeat>();
-
-        // 实际手柄设备使用 M系列 ProductID(0x0010) 作为 Type 高位
-        constexpr uint32_t kCA9BasicType = (CA9TypeHigh << 16) | BasicTypeLow;   // 1048676
-        constexpr uint32_t kCA9MotionType = (CA9TypeHigh << 16) | MotionTypeLow; // 1048577
-        constexpr uint32_t kCA9SDKType   = (CA9TypeHigh << 16) | SDKTypeLow;     // 1048581
-
-        // === 心跳 === type=1048676, command=5
-        mHandleMap_[kCA9BasicType][kCmdHeartbeat] = std::bind(
-            &GamepadInterface::Handle_Heartbeat, this, std::placeholders::_1,
-            std::placeholders::_2, std::placeholders::_3);
-
-        // === 摇杆(轴指令) === type=1048577(运动模块), command=1048578
-        mHandleMap_[kCA9MotionType][kCmdSteer] = std::bind(
-            &GamepadInterface::Handle_Steer, this, std::placeholders::_1,
-            std::placeholders::_2, std::placeholders::_3);
-
-        // === 按键 === type=1048581(SDK模块), command=1048578
-        mHandleMap_[kCA9SDKType][kCmdSteer] = std::bind(
-            &GamepadInterface::Handle_Key, this, std::placeholders::_1,
-            std::placeholders::_2, std::placeholders::_3);
-    }
-
-    ~GamepadInterface() {}
+    explicit GamepadInterface(RobotName robot_name)
+        : UserCommandInterface(robot_name), mHeartbeat_(std::make_unique<Heartbeat>()) {}
 
     void Start() override {
         std::cout << "\n╔════════════════════════════════════════════════╗\n"
@@ -174,8 +151,7 @@ public:
         int type = 0, command = 0;
         bool ret = false;
 
-        mHeartbeat_->isConntected_ = true;
-        mHeartbeat_->lastHeartbeatTime_ = std::chrono::steady_clock::now();
+        mHeartbeat_->notePacket();
 
         json document;
         json items;
@@ -193,11 +169,20 @@ public:
         cmd_info.type = type;
         cmd_info.command = command;
 
-        if (mHandleMap_[type][command]) {
-            mHandleMap_[type][command](items, response, cmd_info);
+        // 实际手柄设备使用 M系列 ProductID(0x0010) 作为 Type 高位
+        constexpr uint32_t kCA9BasicType = (CA9TypeHigh << 16) | BasicTypeLow;   // 1048676
+        constexpr uint32_t kCA9MotionType = (CA9TypeHigh << 16) | MotionTypeLow; // 1048577
+        constexpr uint32_t kCA9SDKType   = (CA9TypeHigh << 16) | SDKTypeLow;     // 1048581
+
+        // The supported type/command pairs are fixed. No per-instance
+        // dispatch table is required for these three handlers.
+        if (type == kCA9BasicType && command == kCmdHeartbeat) {
+            Handle_Heartbeat(items, response, cmd_info);
+        } else if (type == kCA9MotionType && command == kCmdSteer) {
+            Handle_Steer(items, response, cmd_info);
+        } else if (type == kCA9SDKType && command == kCmdSteer) {
+            Handle_Key(items, response, cmd_info);
         } else {
-            // std::cout << "[CMD] Unknown command from " << cmd_info.ip
-            //           << " Type=" << type << " Command=" << command << std::endl;
             response = buildResponse(cmd_info, 1, "Unknown command");
         }
         return true;
@@ -268,10 +253,6 @@ public:
 
 private:
     std::unique_ptr<Heartbeat> mHeartbeat_;
-
-    using HANDLE_FUNC = std::function<void(json& item, std::string& res, const CmdInfo& cmd_info)>;
-
-    std::unordered_map<int, std::unordered_map<int, HANDLE_FUNC>> mHandleMap_;
 
     bool ParseJson(const char* buf, int len, json& document, int& type, int& command, json& items) {
         if (!buf || len == 0) return false;

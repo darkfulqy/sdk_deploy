@@ -11,6 +11,7 @@
 #pragma once
 
 #include <chrono>
+#include <condition_variable>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -36,8 +37,12 @@ public:
     }
 
     ~MultiPktFrame() {
-        // 标记退出（简单处理，线程会在超时逻辑中自然退出）
-        mRecvBufferMap_.clear();
+        {
+            std::lock_guard<std::mutex> lock(mBufferMutex_);
+            stopping_ = true;
+        }
+        stop_.notify_one();
+        mClearBufferThread_->join();
     }
 
     /**
@@ -156,12 +161,11 @@ private:
      * @brief 后台线程：清理超时帧缓冲区（>3秒未更新）
      */
     void clearBuffer() {
-        while (true) {
-            std::this_thread::sleep_for(std::chrono::seconds(1));
+        std::unique_lock<std::mutex> lock(mBufferMutex_);
+        while (!stop_.wait_for(lock, std::chrono::seconds(1), [this] { return stopping_; })) {
             auto now = std::chrono::system_clock::now();
             auto timestamp = std::chrono::duration_cast<std::chrono::seconds>(now.time_since_epoch()).count();
 
-            std::lock_guard<std::mutex> lock(mBufferMutex_);
             for (auto it = mRecvBufferMap_.begin(); it != mRecvBufferMap_.end();) {
                 if (timestamp - it->second.lastTime > 3) {
                     std::cout << "[MultiPkt] Frame " << it->first << " timeout, auto-cleared" << std::endl;
@@ -173,6 +177,8 @@ private:
         }
     }
 
+    bool stopping_{false};
+    std::condition_variable stop_;
     std::unique_ptr<std::thread> mClearBufferThread_;
     std::unordered_map<int, FrameBuffer> mRecvBufferMap_;
     std::mutex mBufferMutex_;

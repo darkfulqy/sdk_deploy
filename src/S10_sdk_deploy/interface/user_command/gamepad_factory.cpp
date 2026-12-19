@@ -5,7 +5,7 @@ namespace qw {
 std::shared_ptr<interface::UserCommandInterface> MakeGamepad(
     types::RobotName name, std::shared_ptr<UdpServer>& server) {
     auto gamepad = std::make_shared<GamepadInterface>(name);
-    server = std::make_shared<UdpServer>(gamepad.get());
+    server = std::make_shared<UdpServer>(gamepad);
     return gamepad;
 }
 }  // namespace qw
